@@ -770,8 +770,8 @@ function renderReadyTable() {
         const badgeClass = isReady ? "badge-ready" : "badge-transit";
         const actionButtons = isReady
             ? `<a href="${waLink}" target="_blank" class="btn-sm btn-wa">💬 WhatsApp</a>
-               <button class="btn-sm btn-done" onclick="updateStaffStatus('${item.id}', 'COLLECTED')">✔ Sudah Ambil</button>`
-            : `<button class="btn-sm btn-done" style="background:#007bff;" onclick="updateStaffStatus('${item.id}', 'READY UNTUK DIAMBIL')">📥 Terima (Ready)</button>`;
+               <button class="btn-sm btn-done" onclick="updateStaffStatus('${item.id}', 'DONE PICKUP', this)">✔ Done Pickup</button>`
+            : `<button class="btn-sm btn-done" style="background:#007bff;" onclick="updateStaffStatus('${item.id}', 'READY UNTUK DIAMBIL', this)">📥 Terima (Ready)</button>`;
 
         html += `<tr>
             <td><b>${item.id}</b></td>
@@ -787,7 +787,7 @@ function renderReadyTable() {
     container.innerHTML = html;
 }
 
-function updateStaffStatus(id, newStatus) {
+function updateStaffStatus(id, newStatus, btnEl) {
     const confirmMsg = newStatus === "READY UNTUK DIAMBIL"
         ? `Sahkan barang untuk ${id} telah sampai di cawangan dan sedia diambil pelanggan?`
         : `Sahkan pelanggan telah mengambil barang untuk ${id}?`;
@@ -795,6 +795,12 @@ function updateStaffStatus(id, newStatus) {
 
     const pin = getStaffPin();
     if (!pin) return;
+
+    const origText = btnEl ? btnEl.innerText : "";
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.innerText = "⏳ Menyimpan...";
+    }
 
     fetch(scriptURL, {
         method: "POST",
@@ -807,13 +813,29 @@ function updateStaffStatus(id, newStatus) {
     })
     .then(r => r.json())
     .then(res => {
-        if (res.result === "success") {
-            loadBranchReady();
+        if (res.result === "success" && (res.updatedCount === undefined || res.updatedCount > 0)) {
+            if (newStatus === "DONE PICKUP" || newStatus === "COLLECTED") {
+                readyItemsCache = readyItemsCache.filter(x => x.id !== id);
+            } else {
+                const target = readyItemsCache.find(x => x.id === id);
+                if (target) target.status = newStatus;
+            }
+            renderReadyTable();
         } else {
-            alert("Gagal mengemaskini: " + (res.message || "Ralat"));
+            alert("Gagal mengemaskini: " + (res.message || "Rekod tidak dijumpai / Backend perlu di-deploy semula"));
+            if (btnEl) {
+                btnEl.disabled = false;
+                btnEl.innerText = origText;
+            }
         }
     })
-    .catch(() => alert("Ralat rangkaian."));
+    .catch(() => {
+        alert("Ralat rangkaian.");
+        if (btnEl) {
+            btnEl.disabled = false;
+            btnEl.innerText = origText;
+        }
+    });
 }
 </script>
 
